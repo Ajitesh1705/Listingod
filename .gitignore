@@ -1,0 +1,22 @@
+node_modules/
+.DS_Store
+
+# secrets — the OpenAI key lives in server/.env and must never be committed
+.env
+.env.local
+*.env
+!.env.example
+
+# server
+server/dist/
+server/uploads/
+server/prisma/*.db
+server/prisma/*.db-journal
+
+# expo
+app/.expo/
+app/dist/
+app/web-build/
+app/ios/
+app/android/
+*.log

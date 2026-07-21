@@ -1,0 +1,83 @@
+// PROD: swap `provider = "sqlite"` for "postgresql" and point DATABASE_URL at a
+// managed Postgres. Nothing below is SQLite-specific except the file URL — the
+// listing is stored as a JSON string rather than a Json column precisely so this
+// migration is a one-line change.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  // PROD: real auth (magic link / OAuth). This is an opaque bearer string with
+  // no expiry and no verification — see src/middleware/auth.ts.
+  token     String   @unique
+  createdAt DateTime @default(now())
+
+  items Item[]
+}
+
+model Item {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // uploaded -> extracting -> ready | extraction_failed
+  status          String   @default("uploaded")
+  /// The full Listing object, JSON-encoded. Null until extraction succeeds.
+  listingJson     String?
+  /// Readable reason shown to the seller when status is extraction_failed.
+  extractionError String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  photos Photo[]
+  jobs   PublishJob[]
+
+  @@index([userId, createdAt])
+}
+
+model Photo {
+  id     String @id @default(cuid())
+  itemId String
+  item   Item   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  /// Filename on local disk under UPLOAD_DIR. PROD: S3 key + signed URLs.
+  filename  String
+  mimeType  String
+  position  Int
+  createdAt DateTime @default(now())
+
+  @@index([itemId, position])
+}
+
+model PublishJob {
+  id     String @id @default(cuid())
+  itemId String
+  item   Item   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  marketplace String
+  // queued -> publishing -> live | failed
+  status      String @default("queued")
+
+  externalId  String?
+  externalUrl String?
+  error       String?
+  attempts    Int     @default(0)
+  /// False once a marketplace's real API did the publishing.
+  simulated   Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// One live listing per marketplace per item — re-publishing reuses the row.
+  @@unique([itemId, marketplace])
+  @@index([status])
+}
